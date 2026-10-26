@@ -52,7 +52,7 @@ The script applies two correction steps, in this order.
 
 ## Why the filing date alone is not enough
 
-In 2023 Q1, every filing is dated after 2023-01-03, so rule 1 corrects no rows. However, rule 2 corrects 481,867 rows.
+In 2020 Q1, the situation is the reverse: rule 1 corrects all 1,930,248 rows after keeping one filing per manager and period, and rule 2 corrects 142 more rows.
 
 Example: filing 0000046392-23-000002 was filed on 25-JAN-2023 and reports Apple (CUSIP 037833100) with a total `VALUE` of 8,057 for 62,013 shares. That is 0.13 per share, which is not a plausible Apple price. Multiplying `VALUE` by 1,000 gives 129.93 per share, which is consistent with the other managers in the same quarter.
 
