@@ -18,6 +18,8 @@ OUT_TAG = QUARTER.replace(" ", "_")
 # SEC changed VALUE from thousands to whole dollars on this date (see docs/units_rule.md)
 CUTOFF = pd.Timestamp("2023-01-03")
 
+KEY = ["CIK", "PERIODOFREPORT"]
+
 # Read everything as text so CUSIPs and IDs keep their leading zeros
 info = pd.read_csv(f"{BASE}/INFOTABLE.tsv", sep="\t", dtype=str, low_memory=False)
 cover = pd.read_csv(f"{BASE}/COVERPAGE.tsv", sep="\t", dtype=str)
@@ -30,6 +32,7 @@ info = info[info["PUTCALL"].isna()].copy()
 # Join the three tables on ACCESSION_NUMBER
 merged = info.merge(sub, on="ACCESSION_NUMBER", how="left")
 merged = merged.merge(cover, on="ACCESSION_NUMBER", how="left")
+merged["AMENDMENTTYPE"] = merged["AMENDMENTTYPE"].fillna("")
 
 print("Rows without submission match:", merged["FILING_DATE"].isna().sum())
 print("Rows without cover match:", merged["FILINGMANAGER_NAME"].isna().sum())
@@ -40,18 +43,47 @@ merged["SSHPRNAMT"] = pd.to_numeric(merged["SSHPRNAMT"], errors="coerce")
 merged["FILING_DATE"] = pd.to_datetime(merged["FILING_DATE"], format="%d-%b-%Y")
 
 # Diagnostic: manager-periods with more than one filing (original + amendment)
-versions = merged.groupby(["CIK", "PERIODOFREPORT"])["ACCESSION_NUMBER"].nunique()
+versions = merged.groupby(KEY)["ACCESSION_NUMBER"].nunique()
 print("Manager-periods with more than one filing:", (versions > 1).sum())
 
-# Keep ONE filing per manager (CIK) and period: the most recent one
-latest = (
-    merged[["CIK", "PERIODOFREPORT", "ACCESSION_NUMBER", "FILING_DATE"]]
+# One row per filing, with its date and amendment type
+filings = (
+    merged[KEY + ["ACCESSION_NUMBER", "FILING_DATE", "AMENDMENTTYPE"]]
     .drop_duplicates()
     .sort_values(["FILING_DATE", "ACCESSION_NUMBER"])
-    .drop_duplicates(["CIK", "PERIODOFREPORT"], keep="last")
 )
-merged = merged[merged["ACCESSION_NUMBER"].isin(latest["ACCESSION_NUMBER"])].copy()
-print("Rows after keeping one filing per manager-period:", len(merged))
+
+# Latest filing per manager and period
+latest = filings.drop_duplicates(KEY, keep="last")
+
+# Manager-periods whose latest filing is a NEW HOLDINGS amendment
+nh_keys = latest.loc[latest["AMENDMENTTYPE"].str.contains("NEW HOLDINGS"), KEY].copy()
+nh_keys["IS_NEW_HOLDINGS"] = True
+merged = merged.merge(nh_keys, on=KEY, how="left")
+merged["IS_NEW_HOLDINGS"] = merged["IS_NEW_HOLDINGS"].fillna(False).astype(bool)
+
+# Rule A (RESTATEMENT or no amendment): keep only the latest filing
+keep_latest = merged["ACCESSION_NUMBER"].isin(latest["ACCESSION_NUMBER"]) & ~merged["IS_NEW_HOLDINGS"]
+restated = merged[keep_latest]
+
+# Rule B (NEW HOLDINGS): for each manager, period and CUSIP, keep the most recent
+# filing that reports that CUSIP. Positions only in the original are kept.
+nh_rows = merged[merged["IS_NEW_HOLDINGS"]]
+nh_latest_per_cusip = (
+    nh_rows[KEY + ["CUSIP", "ACCESSION_NUMBER", "FILING_DATE"]]
+    .drop_duplicates()
+    .sort_values(["FILING_DATE", "ACCESSION_NUMBER"])
+    .drop_duplicates(KEY + ["CUSIP"], keep="last")
+)
+nh_rows = nh_rows.merge(
+    nh_latest_per_cusip[KEY + ["CUSIP", "ACCESSION_NUMBER"]],
+    on=KEY + ["CUSIP", "ACCESSION_NUMBER"],
+    how="inner",
+)
+
+merged = pd.concat([restated, nh_rows], ignore_index=True)
+print("Rows with NEW HOLDINGS logic:", len(nh_rows))
+print("Rows after keeping one filing per manager-period (NEW HOLDINGS combined):", len(merged))
 
 # Step 1: default unit from the SEC readme, based on FILING_DATE
 before_cutoff = merged["FILING_DATE"] < CUTOFF
@@ -70,12 +102,6 @@ merged.loc[still_thousands, "VALUE_USD"] = merged["VALUE_USD"] * 1000
 merged.loc[still_thousands, "UNIT_FIX"] = "ratio_x1000"
 print("Step 2 - rows scaled by price ratio:", still_thousands.sum())
 print(pd.crosstab(before_cutoff, merged["UNIT_FIX"]))
-
-# Which managers have rows corrected in step 2? Shows if it is concentrated.
-fixed_rows = merged[merged["UNIT_FIX"] == "ratio_x1000"]
-print("Managers with step-2 fixes:", fixed_rows["CIK"].nunique())
-print("Top 10 managers by rows fixed:")
-print(fixed_rows["FILINGMANAGER_NAME"].value_counts().head(10))
 
 # Recompute prices after both fixes, to flag what still looks wrong
 merged["PRICE_USD"] = merged["VALUE_USD"] / merged["SSHPRNAMT"].replace(0, np.nan)
@@ -100,6 +126,11 @@ merged[merged["NEEDS_REVIEW"]][
     ["CIK", "FILINGMANAGER_NAME", "CUSIP", "NAMEOFISSUER", "FILING_DATE",
      "PERIODOFREPORT", "VALUE", "SSHPRNAMT", "VALUE_USD", "PRICE_USD", "MEDIAN_PRICE", "UNIT_FIX"]
 ].to_csv(f"data/processed/needs_review_{OUT_TAG}.csv", index=False)
+
+# Diagnostic: managers with the most step-2 corrections
+fixed = merged[merged["UNIT_FIX"] == "ratio_x1000"]
+print("Top 5 managers by step-2 fixes:")
+print(fixed["FILINGMANAGER_NAME"].value_counts().head(5))
 
 # Aggregate: one row per manager (CIK), period and security (CUSIP)
 positions = merged.groupby(
