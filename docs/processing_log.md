@@ -1,8 +1,8 @@
-# Processing Log: INFOTABLE Unit Correction and Aggregation
+# Processing Log: INFOTABLE Unit Correction, Amendments and Sector Scope
 
 ## Purpose
 
-This log records the data cleaning decisions for the 13F quarterly files stored in `<DATA_DIR>/`. It documents how the market value field (`VALUE`) was made comparable across 2020 Q1 to 2026 Q2, and how amended filings were handled.
+This log records the data cleaning and classification decisions for the 13F quarterly files stored in `<DATA_DIR>/`. It documents how the market value field (`VALUE`) was made comparable across 2020 Q1 to 2026 Q2, how amended filings were handled, and how companies will be assigned to sectors for the concentration analysis.
 
 ## Source files
 
@@ -21,22 +21,22 @@ Rows are joined on `ACCESSION_NUMBER`. In every quarter processed, there were 0 
 
 ## Handling of amended filings
 
-Amendments are identified with `AMENDMENTTYPE` in `COVERPAGE.tsv`, using 2023 Q1 as the reference quarter:
+Amendments are identified with `AMENDMENTTYPE` in `COVERPAGE.tsv`. Reference quarter: 2023 Q1.
 
-| Value | Filings | Treatment |
+| Value | Coverpage records | Treatment |
 |---|---|---|
-| (empty) or `N` | 8,761 | Original filing, no amendment |
+| (empty) or `N` | 8,761 | Original filing, no amendment. Counted before keeping one filing per manager. |
 | `Y RESTATEMENT` | 357 | Replaces the original. Only the latest filing is kept. |
 | `Y NEW HOLDINGS` | 83 | Adds positions. Combined with the original (see below). |
 
-The form types in `SUBMISSION.tsv` for 2023 Q1 are `13F-HR` (7,090), `13F-HR/A` (432), `13F-NT` (1,668) and `13F-NT/A` (11). The 13F-NT filings contain 0 holding rows in `INFOTABLE.tsv`, so they add no positions and are not excluded.
+Form types in `SUBMISSION.tsv` for 2023 Q1: `13F-HR` (7,090), `13F-HR/A` (432), `13F-NT` (1,668) and `13F-NT/A` (11). The 13F-NT filings contain 0 holding rows in `INFOTABLE.tsv`, so they add no positions and are not excluded.
 
 Rules applied to each manager (`CIK`) and report period (`PERIODOFREPORT`):
 
 - **Restatement or no amendment:** only the most recent filing is kept.
 - **New holdings:** for each CUSIP, the most recent filing that reports it is kept. Positions that appear only in the original filing are also kept.
 
-Effect in 2023 Q1: positions went from 1,847,520 (latest filing only) to 1,877,424 (with new holdings combined), so 29,904 positions that would otherwise be lost are now kept.
+Effect in 2023 Q1: positions went from 1,847,520 (latest filing only) to 1,877,424 (new holdings combined), so 29,904 positions that would otherwise be lost are kept.
 
 ## Problem found: the unit of VALUE
 
@@ -52,15 +52,13 @@ The script applies two correction steps, in this order.
 
 ## Why the filing date alone is not enough
 
-In 2020 Q1, the situation is the reverse: rule 1 corrects all 1,930,248 rows after keeping one filing per manager and period, and rule 2 corrects 142 more rows.
+In 2023 Q1, every filing is dated after 2023-01-03, so rule 1 corrects no rows. However, rule 2 corrects 481,867 rows.
 
 Example: filing 0000046392-23-000002 was filed on 25-JAN-2023 and reports Apple (CUSIP 037833100) with a total `VALUE` of 8,057 for 62,013 shares. That is 0.13 per share, which is not a plausible Apple price. Multiplying `VALUE` by 1,000 gives 129.93 per share, which is consistent with the other managers in the same quarter.
 
-In 2020 Q1, the situation is the reverse: rule 1 corrects 1,917,197 rows of the 1,917,339 rows in that quarter, and rule 2 corrects 142 more rows.
+In 2020 Q1, the situation is the reverse: rule 1 corrects all 1,930,248 rows after keeping one filing per manager and period, and rule 2 corrects 142 more rows.
 
 ## Validation: Apple median implied price (USD)
-
-The table shows the median implied price of Apple after both steps, and the number of rows corrected by step 2.
 
 | Quarter | Median price | Step 2 rows corrected |
 |---|---|---|
@@ -95,22 +93,50 @@ All 26 medians fall between 115 and 365 USD. These are medians of the implied pr
 
 ## Check on a manager with many corrected rows
 
-JPMorgan Chase (CIK 0000019617) has the most corrected rows in 2023 Q1. Its Apple position in `positions_2023_Q1.csv` is 128,268,377 shares and 16,665,911,000 USD, which gives 129.93 USD per share.
-
-Adams Diversified Equity Fund reports 954,500 shares and 124,018,185 USD, which also gives 129.9 USD per share. The share counts are of the same order of magnitude, so the error was in `VALUE`, not in `SSHPRNAMT`.
+JPMorgan Chase (CIK 0000019617) has the most corrected rows in 2023 Q1. Its Apple position in `positions_2023_Q1.csv` is 128,268,377 shares and 16,665,911,000 USD, which gives 129.93 USD per share. Adams Diversified Equity Fund reports 954,500 shares and 124,018,185 USD, which also gives 129.9 USD per share. The share counts are of the same order of magnitude, so the error was in `VALUE`, not in `SSHPRNAMT`.
 
 ## Unusual quarters
 
-2022 Q3 has 3,831 step-2 corrections (about 0.16 % of rows), and 2022 Q4 has 1,040. The top five managers in 2022 Q3 account for about 17 % of these corrections (M&T Bank Corp, Hazlett Burt & Watson, Bluestem Financial Advisors, Advisor Group Holdings and Royal Bank of Canada), so the cause is spread across many filers.
-
-It is not yet known whether these rows are scale errors in `VALUE` or inflated share counts in `SSHPRNAMT`. Status: pending. The impact on aggregate results is small.
+2022 Q3 has 3,831 step-2 corrections (about 0.16 % of rows), and 2022 Q4 has 1,040. The top five managers in 2022 Q3 account for about 17 % of these corrections, so the cause is spread across many filers. It is not yet known whether these rows are scale errors in `VALUE` or inflated share counts in `SSHPRNAMT`. Status: pending. The impact on aggregate results is small.
 
 ## Open items
 
-- **Rows flagged for review.** Between 31,214 and 146,305 rows per quarter are flagged and kept as reported. They are not corrected or excluded. Decision: pending. Status: to be decided before the HHI calculation.
+- **Rows flagged for review.** Between 31,214 and 146,305 rows per quarter are flagged and kept as reported. They are not corrected or excluded. Decision: pending, to be made before the HHI calculation. Working proposal: exclude them from HHI and report their count per quarter.
 - **External price check.** The Apple medians have not been compared with official closing prices. Status: pending.
 - **Unusual quarters.** See the section above. Status: pending.
+- **Market value denominator for HHI.** Current `VALUE_USD` is the value held by 13F filers, not total market capitalization. Decision: pending (see below).
+
+## Sector classification
+
+### Scope
+
+The sector classification applies to the CUSIPs that cover 90 % of the 2023 Q1 value. There are 23,749 distinct CUSIPs in 2023 Q1. The top 659 cover 80 % of the value, and 1,267 cover 90 %. The 1,267 CUSIPs are exported to `data/processed/top_cusips_2023_Q1.csv`.
+
+The remaining 22,482 CUSIPs (about 10 % of the value) are marked `unclassified`. They are reported separately and excluded from the sector HHI, but their weight is shown so readers can see how much of the market is not classified.
+
+### Discarded source
+
+`CONSOLIDATED_OWNERSHIP_WITH_METRICS.csv` was reviewed and discarded as a sector source. It contains one SIC code (4911) and nine tickers, so it does not cover the market.
+
+### Known issue: multiple share classes
+
+Some issuers have more than one share class with a different CUSIP (for example, Alphabet Class A and Class C). If each class is treated as a separate company, the market share of the issuer is understated. Share classes must be grouped by issuer identifier (CIK) during mapping.
+
+### Mapping chain (planned)
+
+1. CUSIP to ticker, using OpenFIGI. Status: method to be confirmed.
+2. Ticker to CIK, using the SEC file `company_tickers.json`.
+3. CIK to SIC code, using the SEC submissions endpoint, with a User-Agent that includes a contact email.
+
+## Denominator for the HHI (decision pending)
+
+Two options are possible:
+
+- **Option A: value held by 13F filers.** Uses `VALUE_USD` as is. It is available now, but it measures the holdings of 13F filers, not the size of each company, so it is only a proxy of market share.
+- **Option B: total market capitalization.** Requires shares outstanding multiplied by a price. It is the standard denominator for HHI, but needs an additional data source.
+
+Working proposal: use Option B for the final HHI, and keep Option A as a comparison. Decision: pending, to be confirmed before any HHI calculation.
 
 ## Tools used
 
-Python 3.13 with pandas and numpy for processing, and Git and GitHub for version control. AI assistance was used to debug the code. All decisions were checked against the source files in each quarter folder.
+Python 3.13 with pandas and numpy for processing, and Git and GitHub for version control. AI assistance was used to debug the code and to draft this document. All decisions were checked against the source files in each quarter folder.
