@@ -42,10 +42,6 @@ merged["VALUE"] = pd.to_numeric(merged["VALUE"], errors="coerce")
 merged["SSHPRNAMT"] = pd.to_numeric(merged["SSHPRNAMT"], errors="coerce")
 merged["FILING_DATE"] = pd.to_datetime(merged["FILING_DATE"], format="%d-%b-%Y")
 
-# Diagnostic: manager-periods with more than one filing (original + amendment)
-versions = merged.groupby(KEY)["ACCESSION_NUMBER"].nunique()
-print("Manager-periods with more than one filing:", (versions > 1).sum())
-
 # One row per filing, with its date and amendment type
 filings = (
     merged[KEY + ["ACCESSION_NUMBER", "FILING_DATE", "AMENDMENTTYPE"]]
@@ -83,7 +79,7 @@ nh_rows = nh_rows.merge(
 
 merged = pd.concat([restated, nh_rows], ignore_index=True)
 print("Rows with NEW HOLDINGS logic:", len(nh_rows))
-print("Rows after keeping one filing per manager-period (NEW HOLDINGS combined):", len(merged))
+print("Rows after keeping one filing per manager-period:", len(merged))
 
 # Step 1: default unit from the SEC readme, based on FILING_DATE
 before_cutoff = merged["FILING_DATE"] < CUTOFF
@@ -101,9 +97,8 @@ still_thousands = (ratio > 0.0005) & (ratio <= 0.002)
 merged.loc[still_thousands, "VALUE_USD"] = merged["VALUE_USD"] * 1000
 merged.loc[still_thousands, "UNIT_FIX"] = "ratio_x1000"
 print("Step 2 - rows scaled by price ratio:", still_thousands.sum())
-print(pd.crosstab(before_cutoff, merged["UNIT_FIX"]))
 
-# Recompute prices after both fixes, to flag what still looks wrong
+# Recompute prices after both fixes, and flag rows that still look wrong
 merged["PRICE_USD"] = merged["VALUE_USD"] / merged["SSHPRNAMT"].replace(0, np.nan)
 merged["MEDIAN_PRICE"] = merged.groupby("CUSIP")["PRICE_USD"].transform("median")
 ratio_final = merged["PRICE_USD"] / merged["MEDIAN_PRICE"]
@@ -115,22 +110,7 @@ merged["NEEDS_REVIEW"] = (
     | ratio_final.isna()
     | np.isinf(ratio_final)
 )
-print("Rows flagged for review:", merged["NEEDS_REVIEW"].sum())
-
-# Sanity check: Apple's median implied price (expect roughly 100 to 400 USD)
-apple_median = merged.loc[merged["CUSIP"] == "037833100", "PRICE_USD"].median()
-print("Apple median implied price (USD):", round(apple_median, 2))
-
-# Save rows flagged for review, so they can be inspected by hand
-merged[merged["NEEDS_REVIEW"]][
-    ["CIK", "FILINGMANAGER_NAME", "CUSIP", "NAMEOFISSUER", "FILING_DATE",
-     "PERIODOFREPORT", "VALUE", "SSHPRNAMT", "VALUE_USD", "PRICE_USD", "MEDIAN_PRICE", "UNIT_FIX"]
-].to_csv(f"data/processed/needs_review_{OUT_TAG}.csv", index=False)
-
-# Diagnostic: managers with the most step-2 corrections
-fixed = merged[merged["UNIT_FIX"] == "ratio_x1000"]
-print("Top 5 managers by step-2 fixes:")
-print(fixed["FILINGMANAGER_NAME"].value_counts().head(5))
+print("Rows flagged for review (kept as reported):", merged["NEEDS_REVIEW"].sum())
 
 # Aggregate: one row per manager (CIK), period and security (CUSIP)
 positions = merged.groupby(
@@ -143,5 +123,6 @@ positions = merged.groupby(
 })
 
 print("Positions after aggregation:", len(positions))
-positions.to_csv(f"data/processed/positions_{OUT_TAG}.csv", index=False)
-print("Saved:", f"data/processed/positions_{OUT_TAG}.csv")
+out_path = f"data/processed/positions_{OUT_TAG}.csv"
+positions.to_csv(out_path, index=False)
+print("Saved:", out_path)
