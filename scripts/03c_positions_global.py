@@ -47,11 +47,17 @@ pos = pd.concat(frames, ignore_index=True).merge(meta, on="ACCESSION_NUMBER", ho
 pos["VALUE"] = pd.to_numeric(pos["VALUE"], errors="coerce")
 pos["SSHPRNAMT"] = pd.to_numeric(pos["SSHPRNAMT"], errors="coerce")
 
-# 5. NEW HOLDINGS: for each CUSIP, keep the most recent filing that reports it
-nh = pos[pos["IS_NH"]].sort_values(["FILING_DATE", "ACCESSION_NUMBER"])
-nh = nh.drop_duplicates(KEY + ["CUSIP"], keep="last")
+# 5. NEW HOLDINGS amendments ADD holdings to the original filing.
+nh = (pos[pos["IS_NH"]]
+      .groupby(KEY + ["ACCESSION_NUMBER", "FILING_DATE", "CUSIP"], as_index=False)
+      .agg(VALUE=("VALUE", "sum"), SSHPRNAMT=("SSHPRNAMT", "sum")))
+nh = nh.sort_values(["FILING_DATE", "ACCESSION_NUMBER"])
+refiled = nh.duplicated(KEY + ["CUSIP", "VALUE", "SSHPRNAMT"], keep="first")
+nh = nh[~refiled]
+nh["IS_NH"] = True
 pos = pd.concat([pos[~pos["IS_NH"]], nh], ignore_index=True)
 print("NEW HOLDINGS manager-periods combined:", len(nh_keys))
+print("NEW HOLDINGS lines dropped as exact re-filings:", int(refiled.sum()))
 
 # 6. Unit rule, step 1: filing date before 2023-01-03 means thousands
 pos["VALUE_USD"] = np.where(pos["FILING_DATE"] < CUTOFF, pos["VALUE"] * 1000, pos["VALUE"])
