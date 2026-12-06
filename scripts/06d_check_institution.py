@@ -1,8 +1,8 @@
 """
-06d_check_institution.py
-Audit one institution across quarters: filings used, positions and value
-at each pipeline stage (raw merged -> cleaned -> ownership).
-Usage: python scripts/06d_check_institution.py 0001364742
+Follows one institution through the pipeline: filings used, positions and value per quarter.
+Found the BlackRock 2021 Q4 drop (NEW HOLDINGS amendment bug in 03c).
+
+usage: python scripts/diagnostics/06d_check_institution.py 0001364742
 """
 import sys
 

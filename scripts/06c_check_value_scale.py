@@ -1,9 +1,8 @@
 """
-06c_check_value_scale.py
-Test two hypotheses:
- A) Some pre-2023 filers reported VALUE in dollars, so the x1000 conversion
-    inflated them (row-level implied price ~1000x market price).
- B) Some XBRL share counts are mis-scaled (market cap far too small).
+Tests the two explanations for the >100% ownership cases:
+  A) filers already reporting VALUE in dollars before 2023, so the x1000 made them 1000x too big
+  B) XBRL share counts off by orders of magnitude
+The results led to the fixes in 05b.
 """
 import pandas as pd
 

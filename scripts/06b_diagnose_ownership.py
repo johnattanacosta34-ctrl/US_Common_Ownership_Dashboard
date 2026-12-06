@@ -1,6 +1,6 @@
 """
-06b_diagnose_ownership.py
-Find why some firm-quarters show >100% institutional ownership.
+Quick look at the firm-quarters showing more than 100% institutional ownership.
+Used while debugging the ownership numbers; not part of the main pipeline.
 """
 import pandas as pd
 
