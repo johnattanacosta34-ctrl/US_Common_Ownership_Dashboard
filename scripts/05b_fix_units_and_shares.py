@@ -1,16 +1,13 @@
 """
-05b_fix_units_and_shares.py
-Data-quality corrections applied before HHI / MHHI (scope: 2020Q1-2025Q4).
+Data quality fixes applied before computing HHI / MHHI (2020Q1-2025Q4).
 
-Rule A1: filings where >=50% of rows have implied price ~1000x the market
-         price -> filer already reported VALUE in dollars before the 2023
-         SEC change; divide the whole filing's VALUE_USD by 1000.
-Rule A2: rows whose implied/market price ratio is still outside [0.5, 2]
-         after A1 are dropped (isolated filer errors).
-Rule B1: firm-quarters whose share count is <10% or >10x the firm's median
-         AND whose total 13F ownership exceeds 150% -> XBRL scaling error;
-         share count replaced by interpolation from neighbouring quarters.
-Rule B2: firm-quarters still above 150% ownership are excluded and logged.
+A1  Some filers already reported VALUE in dollars before the 2023 SEC change,
+    so the x1000 conversion inflated them. If >=50% of a filing's rows have an
+    implied price ~1000x the market price, divide the whole filing by 1000.
+A2  Rows still outside 0.5-2x the market price after A1 are dropped.
+B1  Share counts <10% or >10x the firm's median AND ownership above 150% are
+    XBRL scaling errors -> replaced by interpolating neighbouring quarters.
+B2  Firm-quarters still above 150% ownership are excluded (logged to csv).
 """
 import numpy as np
 import pandas as pd
@@ -88,6 +85,7 @@ def fix_shares(m, p):
     m = total_ownership(p, m).sort_values(["FIRM_CIK", "QUARTER_END"]).reset_index(drop=True)
     med = m.groupby("FIRM_CIK")["SHARES_CURRENT"].transform("median")
     sh_ratio = m["SHARES_CURRENT"] / med
+    # both signals needed: penny stocks can legitimately dilute 10x+
     bad = ((sh_ratio < 0.1) | (sh_ratio > 10)) & (m["TOTAL_BETA"] > MAX_OWNERSHIP)
     print(f"\nB1: share counts flagged as XBRL scaling errors: {int(bad.sum())}")
     print(m.loc[bad, ["TICKER", "QUARTER_END", "SHARES_CURRENT", "TOTAL_BETA"]]
