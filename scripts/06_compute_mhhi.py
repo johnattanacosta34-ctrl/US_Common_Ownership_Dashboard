@@ -1,11 +1,10 @@
 """
-06_compute_mhhi.py
-Traditional HHI, Modified HHI (MHHI) and MHHI Delta by SIC4 sector and quarter.
-Scope: Finance and Technology sectors, 2020Q1-2025Q4.
-Input: cleaned files from 05b_fix_units_and_shares.py.
-Method: Salop & O'Brien (2000); Azar, Schmalz & Tecu (2018).
-Proportional control assumption: control weight = ownership share (beta).
-Firm market shares are based on market capitalisation (USD).
+HHI, MHHI and MHHI delta by SIC4 sector and quarter (2020Q1-2025Q4).
+
+Reads the cleaned files from 05b. MHHI as in Salop & O'Brien (2000) and
+Azar, Schmalz & Tecu (2018), assuming proportional control
+(an investor's control weight = its ownership share).
+Market shares are based on market cap.
 """
 import numpy as np
 import pandas as pd
@@ -16,8 +15,6 @@ OWN_OUT = f"{PROC}/ownership_beta.csv"
 MHHI_OUT = f"{PROC}/mhhi_by_sic4_quarter.csv"
 SHARES_OUT = f"{PROC}/market_share_clean.csv"
 
-
-# ---------- Load ----------
 
 def load_market_shares():
     m = pd.read_csv(f"{PROC}/market_cap_clean.csv",
@@ -35,11 +32,8 @@ def load_positions():
                        parse_dates=["QUARTER_END"])
 
 
-# ---------- Ownership (beta) ----------
-
 def build_ownership(p, m):
-    """beta_ij = value held by institution i in firm j / market cap of firm j.
-    Share classes of the same firm (e.g. GOOG + GOOGL) are summed."""
+    # beta = value held / market cap. share classes (GOOG + GOOGL) get summed here
     own = (p.groupby(["INST_CIK", "FIRM_CIK", "QUARTER_END"], as_index=False)
              ["VALUE_USD"].sum())
     own = own.merge(m[["FIRM_CIK", "QUARTER_END", "SIC4", "MARKET_CAP_USD"]],
@@ -48,8 +42,6 @@ def build_ownership(p, m):
     own.to_csv(OWN_OUT, index=False)
     return own
 
-
-# ---------- MHHI ----------
 
 def mhhi_one(shares, own_g):
     firms = shares["FIRM_CIK"].tolist()
@@ -61,13 +53,13 @@ def mhhi_one(shares, own_g):
     B = (own_g.pivot_table(index="INST_CIK", columns="FIRM_CIK", values="BETA",
                            aggfunc="sum", fill_value=0.0)
               .reindex(columns=firms, fill_value=0.0).to_numpy())
-    N = B.T @ B                     # N_jk = sum_i beta_ij * beta_ik
-    d = np.diag(N).copy()           # d_j  = sum_i beta_ij^2
+    N = B.T @ B                     # overlap between every pair of firms
+    d = np.diag(N).copy()
     W = np.zeros_like(N)
-    ok = d > 0                      # firms with no 13F holders add no delta
+    ok = d > 0                      # no 13F holders -> no contribution
     W[ok, :] = N[ok, :] / d[ok, None]
     np.fill_diagonal(W, 0.0)
-    delta = float(s @ W @ s)        # sum_j sum_{k!=j} s_j s_k N_jk / N_jj
+    delta = float(s @ W @ s)
     return hhi, delta, B.shape[0]
 
 
@@ -83,8 +75,6 @@ def compute_mhhi(m, own):
     out.to_csv(MHHI_OUT, index=False)
     return out
 
-
-# ---------- Main ----------
 
 if __name__ == "__main__":
     m = load_market_shares()
