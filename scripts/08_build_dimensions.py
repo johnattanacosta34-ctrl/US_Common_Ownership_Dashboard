@@ -1,12 +1,13 @@
 """
-08_build_dimensions.py
-Build dimension tables for Supabase:
-  dim_institutions : official 13F filer name (latest COVERPAGE), heuristic
-                     investor_type, parent_group (unifies CIK changes).
-  dim_securities   : one primary CUSIP per firm (share class with the largest
-                     institutional value), issuer name from INFOTABLE, sector.
-Note: 13F filings do not report investor type; it is inferred from the filer
-name with keyword rules and should be read as an approximation.
+Builds the two dimension tables for Supabase.
+
+dim_institutions: official filer name (latest COVERPAGE), investor type and
+                  parent group (BlackRock changed CIK in 2024).
+dim_securities:   one primary CUSIP per firm (the share class with the most
+                  institutional value), issuer name from INFOTABLE, sector.
+
+13F doesn't report investor type, so it's guessed from the filer name with
+keyword rules. Treat it as an approximation.
 """
 import csv
 import glob
@@ -34,7 +35,6 @@ SECTORS = {
     "6021": "National Commercial Banks",
 }
 
-# CIK changes and well-known groups (BlackRock re-registered in 2024)
 PARENT_GROUP = {
     "0001364742": "BlackRock", "0002012383": "BlackRock",
     "0000102909": "Vanguard", "0000093751": "State Street",
@@ -46,6 +46,7 @@ TYPE_OVERRIDE = {
     "0000080255": "Investment Adviser / Asset Manager",   # T. Rowe Price
 }
 
+# order matters: first match wins
 TYPE_RULES = [
     ("Sovereign Wealth Fund", r"norges bank|investment authority|sovereign|temasek|\bgic\b|government of"),
     ("Pension Fund", r"pension|retirement|teachers|public employees|calpers|calstrs"),
@@ -76,8 +77,6 @@ def classify(cik, name):
     return "Other"
 
 
-# ---------- dim_institutions ----------
-
 def build_institutions():
     files = sorted(glob.glob(os.path.join(DATA_DIR, "*", "COVERPAGE.tsv")))
     print("COVERPAGE files found:", len(files))
@@ -85,6 +84,7 @@ def build_institutions():
 
     filings = pd.read_csv(f"{PROC}/global_filings_26q.csv", dtype=str,
                           usecols=["ACCESSION_NUMBER", "CIK", "FILING_DATE"])
+    # keep the name from each filer's most recent filing
     x = (filings.merge(cover, on="ACCESSION_NUMBER")
                 .dropna(subset=["FILINGMANAGER_NAME"])
                 .sort_values("FILING_DATE")
@@ -112,9 +112,8 @@ def build_institutions():
     return inst
 
 
-# ---------- dim_securities ----------
-
 def issuer_names(cusips):
+    # newest folders first; stop once every CUSIP has a name
     folders = sorted(glob.glob(os.path.join(DATA_DIR, "*", "INFOTABLE.tsv")))[-N_INFOTABLE_FOLDERS:]
     found = {}
     for f in reversed(folders):
@@ -143,6 +142,7 @@ def build_securities():
                 .sort_values("VALUE_USD").drop_duplicates("FIRM_CIK", keep="last")
                 [["FIRM_CIK", "CUSIP"]])
 
+    # firms with no 13F holders fall back to the sector map
     cmap = (pd.read_csv(f"{PROC}/cusip_sector_map.csv", dtype=str)[["CUSIP", "CIK"]]
               .dropna().drop_duplicates("CIK").rename(columns={"CIK": "FIRM_CIK"}))
     sec = firms.merge(primary, on="FIRM_CIK", how="left")
