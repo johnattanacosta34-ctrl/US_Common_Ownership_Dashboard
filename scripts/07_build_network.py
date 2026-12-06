@@ -1,16 +1,13 @@
 """
-07_build_network.py
-Network Architecture of Competitors (NetworkX), by SIC4 sector and quarter.
+Competitor network per SIC4 sector and quarter, built with NetworkX.
 
-Bipartite graph : institutions <-> firms (edge = institution holds firm).
-Projected graph : firms <-> firms. Edge weight = cosine similarity of the two
-                  firms' ownership vectors (0 = no shared holders,
-                  1 = identical ownership structure).
-Also stores directed profit weights kappa_jk = sum_i b_ij b_ik / sum_i b_ij^2
-(Backus, Conlon & Sinkinson 2021) and the top shared institution per pair.
+Bipartite graph: institutions <-> firms (an edge = the institution holds the firm).
+Projected graph: firm <-> firm, weighted by the cosine similarity of their
+ownership vectors (0 = no common holders, 1 = same ownership structure).
 
-Institution systemic weight: each institution's exact contribution to the
-sector MHHI Delta (contributions sum to MHHI Delta).
+Also saves the directed profit weights kappa (Backus, Conlon & Sinkinson 2021),
+the main shared institution for each pair, and how much each institution
+contributes to the sector's MHHI delta (contributions add up to the delta).
 """
 import numpy as np
 import pandas as pd
@@ -38,7 +35,7 @@ def load():
 
 
 def top_shared_institution(B, insts, iu, ju):
-    """For each firm pair, the institution with the largest b_ij * b_ik."""
+    # chunked so software (100+ firms, ~5k institutions) fits in memory
     out = np.empty(len(iu), dtype=object)
     for a in range(0, len(iu), PAIR_CHUNK):
         b = slice(a, a + PAIR_CHUNK)
@@ -67,7 +64,7 @@ def analyse_group(sic4, q, shares, og):
     held = (B > 0).astype(np.int32)
     shared = held.T @ held
 
-    # --- Edges (one row per firm pair with at least one shared holder) ---
+    # edges: one row per pair that shares at least one holder
     iu, ju = np.triu_indices(len(firms), k=1)
     keep = shared[iu, ju] > 0
     iu, ju = iu[keep], ju[keep]
@@ -84,7 +81,7 @@ def analyse_group(sic4, q, shares, og):
         "TOP_SHARED_INST_CIK": top_shared_institution(B, insts, iu, ju),
     })
 
-    # --- Projected firm graph (NetworkX) ---
+    # projected firm graph
     G = nx.Graph()
     G.add_nodes_from(firms)
     G.add_weighted_edges_from(zip(edges["SOURCE_FIRM_CIK"], edges["TARGET_FIRM_CIK"],
@@ -95,6 +92,7 @@ def analyse_group(sic4, q, shares, og):
     except nx.PowerIterationFailedConvergence:
         eig = {f: np.nan for f in firms}
 
+    # communities on the strong links only (cosine >= 0.8)
     H = nx.Graph()
     H.add_nodes_from(firms)
     H.add_edges_from((u, v) for u, v, w in G.edges(data="weight")
@@ -110,7 +108,7 @@ def analyse_group(sic4, q, shares, og):
         "COMMUNITY_ID": [comm_id[f] for f in firms],
     })
 
-    # --- Institution contribution to MHHI Delta ---
+    # each institution's share of the MHHI delta
     sd = np.where(d > 0, s / np.where(d > 0, d, 1), 0.0)
     Bs = B @ s
     contrib = (B * sd[None, :] * (Bs[:, None] - B * s[None, :])).sum(axis=1)
@@ -134,8 +132,8 @@ def analyse_group(sic4, q, shares, og):
 
 
 def bipartite_validation(own, edges, sic4="3571"):
-    """Build the true bipartite graph with NetworkX for one sector-quarter and
-    check its projection matches the matrix-based shared-holder counts."""
+    # cross-check: the networkx projection should give the same shared-holder
+    # counts as the matrix version (prefixes avoid CIK clashes, e.g. banks)
     q = own["QUARTER_END"].max()
     g = own[(own["SIC4"] == sic4) & (own["QUARTER_END"] == q)]
     Gb = nx.Graph()
