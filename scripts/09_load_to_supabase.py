@@ -1,16 +1,14 @@
 """
-09_load_to_supabase.py
-Load the star schema into Supabase (PostgreSQL) with COPY.
+Loads the star schema into Supabase (Postgres) using COPY.
 
-Free-plan sizing: holdings and systemic weights are kept in detail for the
-top-N institutions (by average quarterly in-scope value); all other filers
-are aggregated into one 'All other 13F filers' institution, so totals
-(AUM, MHHI Delta contributions) remain exact.
+The free plan has 500 MB, so holdings and systemic weights are kept in detail
+only for the top-N institutions (by average quarterly in-scope value). All
+other filers are rolled into one 'All other 13F filers' row, so totals
+(AUM, MHHI delta contributions) still add up exactly.
 
-Usage:
-  python scripts/09_load_to_supabase.py              # dry run: sizes only
-  python scripts/09_load_to_supabase.py --load       # truncate + load + verify
-  python scripts/09_load_to_supabase.py --top-n 500  # change detail threshold
+  python scripts/09_load_to_supabase.py              # dry run, sizes only
+  python scripts/09_load_to_supabase.py --load       # truncate, load, verify
+  python scripts/09_load_to_supabase.py --top-n 500  # change the cut-off
 """
 import argparse
 import io
@@ -23,7 +21,7 @@ from sqlalchemy import create_engine, text
 
 PROC = "data/processed"
 OTHER_CIK = "OTHER"
-EST_BYTES_PER_ROW = 140          # row + indexes, conservative
+EST_BYTES_PER_ROW = 140          # rough, includes indexes
 FREE_PLAN_MB = 500
 STR = {"INST_CIK": str, "FIRM_CIK": str, "SIC4": str, "QUARTER_END": str,
        "TOP_SHARED_INST_CIK": str, "SOURCE_FIRM_CIK": str, "TARGET_FIRM_CIK": str}
@@ -39,7 +37,7 @@ def read(name, **kw):
 
 
 def build_tables(top_n):
-    # ---------- Dimensions with explicit ids ----------
+    # dimensions get explicit ids so the fact tables can map to them directly
     inst = pd.read_csv(f"{PROC}/dim_institutions.csv", dtype=str)
     inst.insert(0, "id", np.arange(1, len(inst) + 1))
     other_id = len(inst) + 1
@@ -56,7 +54,6 @@ def build_tables(top_n):
     inst_id = dict(zip(inst["cik"], inst["id"]))
     sec_id = dict(zip(sec["firm_cik"], sec["id"]))
 
-    # ---------- Top-N institutions ----------
     own = read("ownership_beta")
     shares = (read("positions_clean", usecols=["INST_CIK", "FIRM_CIK", "QUARTER_END",
                                                "SSHPRNAMT_CURRENT"])
@@ -71,7 +68,6 @@ def build_tables(top_n):
           f"{100 * own.loc[own['INST_KEY'] != OTHER_CIK, 'VALUE_USD'].sum() / own['VALUE_USD'].sum():.1f}%"
           " of in-scope 13F value")
 
-    # ---------- fact_holdings ----------
     h = (own.groupby(["INST_KEY", "FIRM_CIK", "QUARTER_END"], as_index=False)
             .agg(shares_held=("SSHPRNAMT_CURRENT", "sum"),
                  market_value_usd=("VALUE_USD", "sum"),
@@ -85,7 +81,6 @@ def build_tables(top_n):
         "ownership_percentage": 100 * h["market_value_usd"] / h["cap"],
     })
 
-    # ---------- fact_market_shares ----------
     m = read("market_share_clean")
     m["SECTOR_TOTAL"] = m.groupby(["SIC4", "QUARTER_END"])["MARKET_CAP_USD"].transform("sum")
     fact_market_shares = pd.DataFrame({
@@ -99,11 +94,11 @@ def build_tables(top_n):
         "share_source": m["SHARE_SOURCE"],
     })
 
-    # ---------- fact_concentration_metrics ----------
     mh = read("mhhi_by_sic4_quarter")
     net = read("network_sector_summary")[["SIC4", "QUARTER_END", "AVG_COSINE",
                                           "DENSITY_AT_0_8", "N_COMMUNITIES"]]
     edges = read("network_edges")
+    # kappa is directed, so take the median over both directions
     kap = pd.concat([edges[["SIC4", "QUARTER_END", "KAPPA_SOURCE_TARGET"]]
                         .rename(columns={"KAPPA_SOURCE_TARGET": "K"}),
                      edges[["SIC4", "QUARTER_END", "KAPPA_TARGET_SOURCE"]]
@@ -123,7 +118,6 @@ def build_tables(top_n):
         "total_aum_usd": c["VALUE_USD"].round(2),
     })
 
-    # ---------- fact_network_edges ----------
     top_inst = edges["TOP_SHARED_INST_CIK"].where(
         edges["TOP_SHARED_INST_CIK"].isin(top), OTHER_CIK)
     top_inst = top_inst.where(edges["TOP_SHARED_INST_CIK"].notna())
@@ -138,7 +132,6 @@ def build_tables(top_n):
         "kappa_target_source": edges["KAPPA_TARGET_SOURCE"],
     })
 
-    # ---------- fact_network_nodes ----------
     nodes = read("network_nodes")
     fact_nodes = pd.DataFrame({
         "security_id": nodes["FIRM_CIK"].map(sec_id),
@@ -148,7 +141,6 @@ def build_tables(top_n):
         "community_id": nodes["COMMUNITY_ID"],
     })
 
-    # ---------- fact_institution_systemic_weight ----------
     sw = read("institution_systemic_weight")
     sw["INST_KEY"] = np.where(sw["INST_CIK"].isin(top), sw["INST_CIK"], OTHER_CIK)
     s = (sw.groupby(["INST_KEY", "SIC4", "QUARTER_END"], as_index=False)
@@ -174,7 +166,7 @@ def build_tables(top_n):
         "fact_institution_systemic_weight": fact_systemic,
     }
 
-    # Referential integrity before touching the database
+    # fail here rather than half way through the load
     for name, df in tables.items():
         for col in [c for c in df.columns if c.endswith("_id") and c != "shared_institution_id"]:
             n_missing = int(df[col].isna().sum())
@@ -255,6 +247,7 @@ def main():
         print("\nLoading:")
         for name in LOAD_ORDER:
             copy_df(cur, name, tables[name])
+        # explicit ids were inserted, so move the sequences past them
         for t in ["dim_institutions", "dim_securities"]:
             cur.execute(f"SELECT setval(pg_get_serial_sequence('{t}', 'id'), "
                         f"(SELECT MAX(id) FROM {t}))")
