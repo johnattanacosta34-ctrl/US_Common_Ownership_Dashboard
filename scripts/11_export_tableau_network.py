@@ -1,10 +1,10 @@
 """
-11_export_tableau_network.py
-Export Tableau-ready network files from Supabase (Q4 of each year):
-  tableau_heatmap.csv : top-15 firms per sector, full symmetric matrix of
-                        ownership overlap (cosine) and kappa, for a heatmap.
-  tableau_pairs.csv   : one row per competitor pair (drill-down table) with
-                        shared investors, top shared institution and sector MHHI.
+Network files for the Tableau dashboard, pulled from Supabase (Q4 of each year).
+
+tableau_heatmap.csv  top-15 firms per sector, full symmetric matrix of ownership
+                     overlap (cosine) and kappa
+tableau_pairs.csv    one row per competitor pair, with shared investors,
+                     top shared institution and sector MHHI
 """
 import os
 
@@ -42,14 +42,14 @@ sector = pd.read_sql("""
     FROM fact_concentration_metrics c JOIN dim_sectors s ON s.id = c.sector_id
     WHERE EXTRACT(MONTH FROM c.filing_date) = 12""", engine)
 
-# ---------- Top-N firms per sector-quarter ----------
+# keep the 15 largest firms per sector-quarter, otherwise software is 104x104
 firms["RANK"] = (firms.groupby(["sic4", "filing_date"])["firm_market_cap_usd"]
                       .rank(ascending=False, method="first").astype(int))
 top = firms[firms["RANK"] <= TOP_N].copy()
 top["SECTOR"] = top["sic4"].map(SHORT)
 top["YEAR"] = pd.to_datetime(top["filing_date"]).dt.year
 
-# ---------- Symmetric edge list ----------
+# edges are stored once (A<B); the heatmap needs both directions
 fwd = edges.rename(columns={"source_firm_id": "A", "target_firm_id": "B",
                             "kappa_source_target": "KAPPA_A_ON_B"})
 rev = edges.rename(columns={"source_firm_id": "B", "target_firm_id": "A",
@@ -58,7 +58,7 @@ cols = ["filing_date", "A", "B", "n_shared_institutions", "edge_weight",
         "KAPPA_A_ON_B", "top_shared_institution"]
 sym = pd.concat([fwd[cols], rev[cols]], ignore_index=True)
 
-# ---------- Heatmap: full grid (pairs without shared holders = 0) ----------
+# full grid so pairs with no shared holders show up as 0, diagonal = 1
 k = ["filing_date", "sic4", "SECTOR", "YEAR"]
 a = top[k + ["firm_id", "ticker", "RANK"]].rename(
     columns={"firm_id": "A", "ticker": "FIRM_A", "RANK": "RANK_A"})
@@ -79,7 +79,6 @@ heat = heat[["YEAR", "QUARTER_END", "SECTOR", "FIRM_A", "FIRM_B", "RANK_A", "RAN
              "TOP_SHARED_INSTITUTION"]]
 heat.to_csv(f"{OUT}/tableau_heatmap.csv", index=False)
 
-# ---------- Drill-down pairs (each pair once, top-N firms) ----------
 info = top[["filing_date", "firm_id", "ticker", "company_name", "firm_market_share",
             "sic4", "SECTOR", "YEAR"]]
 p = (edges.merge(info.add_prefix("S_"), left_on=["filing_date", "source_firm_id"],
@@ -105,7 +104,6 @@ pairs = pd.DataFrame({
 })
 pairs.to_csv(f"{OUT}/tableau_pairs.csv", index=False)
 
-# ---------- Checks ----------
 print(f"tableau_heatmap.csv: {len(heat):,} rows | "
       f"{os.path.getsize(f'{OUT}/tableau_heatmap.csv') / 1e6:.1f} MB")
 print(f"tableau_pairs.csv:   {len(pairs):,} rows | "
