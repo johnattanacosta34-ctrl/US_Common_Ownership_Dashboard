@@ -1,3 +1,11 @@
+"""
+Per-quarter merge of the SEC 13F tables (INFOTABLE + SUBMISSION + COVERPAGE).
+usage: python scripts/03_merge_quarter.py "2023 Q1"
+
+Its outputs (positions_YYYY_QN.csv) are only used by 04 to collect the list of
+CUSIPs to map to sectors. The values used in the analysis come from 03c, which
+also fixes how NEW HOLDINGS amendments are combined.
+"""
 import os
 import sys
 
@@ -64,6 +72,8 @@ restated = merged[keep_latest]
 
 # Rule B (NEW HOLDINGS): for each manager, period and CUSIP, keep the most recent
 # filing that reports that CUSIP. Positions only in the original are kept.
+# Note: amendments should be added to the original, not replace it. Fine here
+# because 04 only reads the CUSIPs; 03c does it properly for the values.
 nh_rows = merged[merged["IS_NEW_HOLDINGS"]]
 nh_latest_per_cusip = (
     nh_rows[KEY + ["CUSIP", "ACCESSION_NUMBER", "FILING_DATE"]]
