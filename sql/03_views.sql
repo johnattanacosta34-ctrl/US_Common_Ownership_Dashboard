@@ -1,6 +1,6 @@
 -- =====================================================================
 -- 03_views.sql
--- Analytical views for Power BI. security_invoker = true so RLS applies.
+-- Analytical views for the dashboard. security_invoker = true so RLS applies.
 -- Regulatory flag applies the 2023 DOJ/FTC Merger Guidelines thresholds
 -- (highly concentrated > 1,800; change > 100) to MHHI by analogy.
 -- This is an analytical screen, not a legal assessment.

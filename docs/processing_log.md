@@ -212,7 +212,7 @@ This movement is treated as a market result in the data. The HHI of semiconducto
 | MHHI and MHHI Delta | Pending |
 | Competitor network (NetworkX) | Pending |
 | Supabase tables and loading | Pending |
-| Power BI dashboard (three pages) | Pending |
+| Tableau Public dashboard (three pages) | Done |
 | Verification of 2026 Q2 prices with an independent source | Optional |
 | Removal of temporary files and audit script | Pending |
 

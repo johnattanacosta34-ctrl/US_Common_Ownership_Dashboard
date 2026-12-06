@@ -10,7 +10,7 @@ from sqlalchemy import create_engine
 load_dotenv()
 engine = create_engine(os.getenv("DATABASE_URL"))
 
-OUT_DIR = "powerbi/data"
+OUT_DIR = "dashboard/data"
 os.makedirs(OUT_DIR, exist_ok=True)
 
 OBJECTS = [
@@ -27,4 +27,4 @@ for name in OBJECTS:
     size_mb = os.path.getsize(path) / 1e6
     print(f"{name:32s} {len(df):>9,} rows  {size_mb:6.1f} MB  -> {path}")
 
-print("\nDone. Import these CSV files into Power BI Desktop (Get Data -> Text/CSV).")
+print("\nDone. CSV files ready for the Tableau dashboard.")

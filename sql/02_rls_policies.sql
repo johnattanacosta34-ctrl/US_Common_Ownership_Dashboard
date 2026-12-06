@@ -1,7 +1,7 @@
 -- =====================================================================
 -- 02_rls_policies.sql
 -- Row Level Security: tables are read-only for authenticated users and for
--- a dedicated Power BI reader role. The public 'anon' API key gets no rows.
+-- a read-only BI role (powerbi_reader, name kept from the original Power BI plan). The public 'anon' API key gets no rows.
 -- The reader password is set separately in the SQL editor (never committed).
 -- =====================================================================
 

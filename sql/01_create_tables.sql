@@ -127,7 +127,7 @@ CREATE TABLE fact_institution_systemic_weight (
     UNIQUE (institution_id, sector_id, filing_date)
 );
 
--- ---------- Indexes for Power BI queries ----------
+-- ---------- Indexes for dashboard queries ----------
 CREATE INDEX idx_holdings_date       ON fact_holdings (filing_date);
 CREATE INDEX idx_holdings_security   ON fact_holdings (security_id);
 CREATE INDEX idx_edges_sector_date   ON fact_network_edges (sector_id, filing_date);

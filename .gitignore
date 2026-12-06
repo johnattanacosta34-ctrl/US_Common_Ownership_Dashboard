@@ -3,4 +3,6 @@
 data/raw/
 data/processed/
 __pycache__/
-.DS_Storescripts/00_audit_project.py
+.DS_Store
+dashboard/data/
+scripts/00_audit_project.py

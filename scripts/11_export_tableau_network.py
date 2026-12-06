@@ -15,7 +15,7 @@ from sqlalchemy import create_engine
 
 load_dotenv()
 engine = create_engine(os.getenv("DATABASE_URL"))
-OUT = "powerbi/data"
+OUT = "dashboard/data"
 TOP_N = 15
 SHORT = {"3571": "Computer Hardware", "3674": "Semiconductors",
          "7370": "IT Services", "7372": "Software", "6021": "Banks"}
