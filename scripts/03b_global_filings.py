@@ -1,3 +1,9 @@
+"""
+Index of every 13F-HR filing for the 26 quarter ends, across all SEC folders.
+
+A filing can land in a later folder than its period (late filers, amendments),
+so the latest filing per manager and period is decided across all folders.
+"""
 import glob
 import os
 
