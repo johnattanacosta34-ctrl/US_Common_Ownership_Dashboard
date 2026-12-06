@@ -1,7 +1,5 @@
 """
-10_export_powerbi.py
-Export the analytical views from Supabase to CSV files for Power BI
-(alternative to a direct PostgreSQL connection from Power BI Desktop).
+Exports the analytical views from Supabase to CSV for the dashboard.
 """
 import os
 
