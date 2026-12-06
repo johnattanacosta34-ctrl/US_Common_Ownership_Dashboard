@@ -24,7 +24,7 @@ BALANCE_TOLERANCE_DAYS = 45   # balance-sheet date should be close to quarter en
 COVER_FORWARD_DAYS = 120      # cover-page date comes weeks after quarter end
 
 
-# ---------- Block 1: prices (validated) ----------
+# quarter-end prices from Yahoo (split-adjusted and nominal)
 
 def scope_tickers():
     f = pd.read_csv(f"{PROC}/cusip_sector_map.csv", dtype=str)
@@ -63,7 +63,7 @@ def quarter_prices(ticker):
     return rows
 
 
-# ---------- Block 2: shares in current basis and market cap ----------
+# shares outstanding restated to today's split basis, then market cap
 
 def ticker_splits(ticker):
     """Split history of one ticker, dates without timezone. Empty if unavailable."""
@@ -156,7 +156,7 @@ def match_shares(prices, balance, cover):
     return out
 
 
-# ---------- Block 3: HHI by SIC4 and quarter ----------
+# HHI per SIC4 and quarter
 
 def compute_hhi(cap_path=CAP_OUT, out_path=HHI_OUT):
     c = pd.read_csv(cap_path, dtype={"TICKER": str, "CIK": str, "SIC4": str})
@@ -176,8 +176,6 @@ def compute_hhi(cap_path=CAP_OUT, out_path=HHI_OUT):
     c.to_csv(f"{PROC}/market_share_by_firm.csv", index=False)
     return hhi
 
-
-# ---------- Main ----------
 
 if __name__ == "__main__":
     f = pd.read_csv(f"{PROC}/cusip_sector_map.csv", dtype=str)
