@@ -88,7 +88,7 @@ The median implied price of Apple is between 115.81 and 364.80 USD in all 26 qua
 
 ## 8. Known open points in the unit correction
 
-- 2022 Q3 has 3,831 step-2 corrections (about 0.16 % of rows) and 2022 Q4 has 1,040. The top five managers in 2022 Q3 account for about 17 % of them. It is not yet known whether these are scale errors in `VALUE` or inflated share counts in `SSHPRNAMT`. The impact on aggregate results is small. Status: pending.
+- 2022 Q3 has 3,831 step-2 corrections (about 0.16 % of rows) and 2022 Q4 has 1,040. The top five managers in 2022 Q3 account for about 17 % of them. It is not yet known whether these are scale errors in `VALUE` or inflated share counts in `SSHPRNAMT`. The impact on aggregate results is small. Status: resolved in `05b_fix_units_and_shares.py` (see section 13, point 7).
 - Rows flagged for review range from about 31,000 to 146,000 per quarter. They are kept as reported. Status: they are not used to correct values; the HHI calculation does not depend on them.
 
 ## 9. Positions dataset
@@ -197,24 +197,24 @@ This movement is treated as a market result in the data. The HHI of semiconducto
 4. 59 companies are excluded for lack of share data. Their weight is reported, and they can bias the HHI of software and internet subsectors downward.
 5. The HHI depends on the coverage of the mapping. Companies that are not mapped (65,465 CUSIP without US listing, mostly non-US companies, funds and ADRs) are outside the analysis by design.
 6. The share of 13F value in scope (17.5 % to 28.6 %) shows that most institutional value is outside technology and banks. The HHI measures competition among companies in each sector, not the holdings of institutions.
-7. The unit-of-value correction for 2022 Q3 and 2022 Q4 is pending a check of the scale in shares or values for the top managers.
+7. Resolved in `05b_fix_units_and_shares.py`: filings that already reported VALUE in dollars before 2023 are detected at filing level (implied price about 1,000x the market price) and rescaled as a whole (664 filings); remaining outliers outside 0.5-2x the market price (1.1% of rows) are dropped.
 
 ## 14. Status
 
 | Item | Status |
 |---|---|
-| Scope (technology and banks, 26 quarters) | Done |
-| Holdings cleaning and amendments | Done |
-| Unit correction validated with Apple | Done |
+| Scope (technology and banks, 2020Q1-2025Q4) | Done |
+| Holdings cleaning and amendments (NEW HOLDINGS summed, see 03c) | Done |
+| Unit correction (date rule + filing-level check in 05b) | Done |
 | Sector mapping (OpenFIGI, SEC) | Done |
 | Market capitalization with split basis | Done |
-| HHI by SIC4 and quarter | Done (base version) |
-| MHHI and MHHI Delta | Pending |
-| Competitor network (NetworkX) | Pending |
-| Supabase tables and loading | Pending |
+| HHI by SIC4 and quarter | Done |
+| MHHI and MHHI Delta | Done |
+| Competitor network (NetworkX) | Done |
+| Supabase tables, RLS and views | Done |
 | Tableau Public dashboard (three pages) | Done |
-| Verification of 2026 Q2 prices with an independent source | Optional |
-| Removal of temporary files and audit script | Pending |
+| Verification of prices with an independent source | Optional |
+| Removal of temporary files and audit script | Done |
 
 ## 15. Tools
 
